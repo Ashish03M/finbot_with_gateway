@@ -1,4 +1,4 @@
-# FinBot — Finance Research Agent
+# FinBot : Finance Research Agent
 
 FinBot is an AI **equity-research assistant**. Ask it about a stock and it gathers
 live data (fundamentals, news) and returns a concise, structured analyst brief.
