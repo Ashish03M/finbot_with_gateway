@@ -107,7 +107,6 @@ class MemoryMiddleware(AgentMiddleware):
 
 
 # Lazily built on first invoke (NOT at import) so container startup stays under
-# AgentCore's 30s init limit. Cached after the first call.
 _cache = {}
 
 
