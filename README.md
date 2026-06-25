@@ -5,12 +5,6 @@ live data (fundamentals, news) and returns a concise, structured analyst brief.
 A lightweight **intent router** screens every question first, so off-topic
 requests are refused cheaply before the main agent ever runs.
 
-It runs two ways from the same code:
-- **Locally** — a CLI / REPL for development.
-- **In the cloud** — deployed serverless on **Amazon Bedrock AgentCore**.
-
----
-
 ## What it does
 
 1. **Routes** each query into an intent — `stock_analysis`, `market_news`,
@@ -46,12 +40,6 @@ It runs two ways from the same code:
                 │   3. structured analyst brief  ──────────────────►  │ answer
                 └─────────────────────────────────────────────────────┘
                           memory: SQLite (local) | AgentCore (cloud)
-```
-
-**Two-stage design.** The router is a cheap gate; the agent is the expensive
-worker. Screening intent first saves tokens and keeps FinBot on-topic.
-
----
 
 ## Tech stack
 
@@ -84,49 +72,6 @@ finance-agent/
 └── .env                        # API keys (gitignored — never committed)
 ```
 
-### `agent.py` — the brain + hands
-Builds **FinBot**, the agent that actually answers.
-- **Tools** (`@tool` functions) — `get_stock_fundamentals` (yfinance),
-  `yahoo_finance_news`, and `search_news` (SerpAPI over plain `requests`). Every
-  tool is wrapped in `try/except` so a failing tool returns an error string
-  instead of crashing the agent.
-- **`SYSTEM_PROMPT`** — defines FinBot's persona, a hard scope rule (refuse
-  non-finance tasks), the rules (never fabricate numbers, no advice), and the
-  exact brief format.
-- **`build_agent(checkpointer=None)`** — wires the Groq LLM + tools + prompt into
-  a LangGraph agent. Pass a checkpointer to enable memory.
-
-### `router.py` — the gatekeeper
-Builds the **intent router** — a cheap classification step that runs before the
-agent.
-- Uses a small, fast Groq model (`llama-3.1-8b-instant`) to label the query as
-  `stock_analysis` / `market_news` / `general_finance`, or `None` for anything
-  off-topic.
-- **`IntentRouter.classify(query)`** returns the intent string or `None`.
-- Fails closed — malformed output is treated as out-of-scope.
-
-### `main.py` — local entrypoint
-The file you run during development.
-- **`ask(agent, router, query, thread_id)`** — the core flow: route → refuse if
-  out-of-scope → otherwise run the agent and return the brief.
-- **`main()`** — loads `.env`, sets up **SQLite** memory, builds the agent +
-  router, and runs either one query (CLI arg) or an interactive REPL.
-
-### `agentcore_runtime.py` — cloud deploy (stateless)
-The AWS deployment wrapper (equivalent of the crash course's
-`01_agentcore_runtime.py`).
-- Wraps the same agent + router in a `BedrockAgentCoreApp`.
-- **`@app.entrypoint`** receives `{"prompt": "..."}` and returns the brief.
-- No memory — each call is independent.
-
-### `agentcore_memory_runtime.py` — cloud deploy (with memory)
-The memory-enabled deployment (equivalent of `02_agentcore_memory.py`).
-- Same as above, but uses **`AgentCoreMemorySaver`** so conversations persist in
-  the cloud, keyed by `actor_id` + `thread_id`.
-- The entrypoint also reads `actor_id` / `thread_id` from the payload.
-- Requires a `MEMORY_ID` (an AgentCore Memory resource).
-
----
 
 ## Prerequisites
 
@@ -213,12 +158,6 @@ Useful: `agentcore status` (deployment state) · `agentcore destroy` (tear down)
    agentcore invoke '{"prompt":"Now compare it with AMD","actor_id":"alice","thread_id":"s1"}'
    ```
 
-> The execution role may need AgentCore Memory permissions
-> (`bedrock-agentcore:CreateEvent`/`ListEvents`/etc.) — if an invoke fails with
-> `AccessDenied` on a memory op, attach those to the execution role and re-invoke.
-
----
-
 ## Environment variables
 
 | Variable | Required | Default | Purpose |
@@ -227,7 +166,6 @@ Useful: `agentcore status` (deployment state) · `agentcore destroy` (tear down)
 | `SERPAPI_API_KEY` | for news | — | Google News tool |
 | `MAIN_MODEL` | — | `openai/gpt-oss-20b` | Agent's reasoning model |
 | `MEMORY_ID` | cloud memory only | — | AgentCore Memory resource id |
-| `AWS_REGION` | cloud memory only | `ap-south-1` | Region for AgentCore Memory |
 
 ---
 
