@@ -16,7 +16,7 @@ requests are refused cheaply before the main agent ever runs.
 3. **Synthesizes** a structured analyst brief (fundamentals → valuation signal →
    news sentiment → risks → outlook). It never gives buy/sell advice.
 4. **Remembers** the conversation so follow-ups work ("now compare it with AMD")
-   — local SQLite for dev, AgentCore Memory in the cloud.
+    local SQLite for dev, AgentCore Memory in the cloud.
 
 ---
 
