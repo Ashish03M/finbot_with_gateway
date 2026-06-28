@@ -7,7 +7,7 @@ from langchain_groq import ChatGroq
 
 GUARD_MODEL = os.getenv("GUARD_MODEL", "llama-3.1-8b-instant")
 
-INTENTS = ("stock_analysis", "market_news", "general_finance")
+INTENTS = ("stock_analysis", "market_news", "general_finance", "meta")
 
 ROUTER_PROMPT = """You are an intent classifier for a finance research assistant.
 Classify the user's message into exactly one of these labels:
@@ -16,11 +16,13 @@ Classify the user's message into exactly one of these labels:
   price, P/E, market cap, EPS, revenue.
 - "market_news": about recent market/finance news, events, or announcements.
 - "general_finance": general finance concepts or education (what is X, how does Y work).
+- "meta": about the assistant itself — who/what it is, what it can do, its scope,
+  or how to use it (e.g. "who are you?", "what can you help with?", "hi").
 - "none": anything NOT about stocks, markets, or finance — e.g. diet, coding,
   weather, travel, chit-chat — even if it mentions money or a "budget".
 
 Reply with ONLY a JSON object, no other text:
-{"intent": "stock_analysis" | "market_news" | "general_finance" | "none"}"""
+{"intent": "stock_analysis" | "market_news" | "general_finance" | "meta" | "none"}"""
 
 
 class IntentRouter:

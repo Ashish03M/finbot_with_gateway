@@ -144,7 +144,10 @@ def agent_invocation(payload, context):
 
     config = {
         "configurable": {"thread_id": thread_id, "actor_id": actor_id},
-        "recursion_limit": 15,
+        # Memory middleware adds recall/save super-steps around every model
+        # turn, so a multi-tool brief (fundamentals + 2 news tools + synthesis)
+        # overruns the default 15. Give it headroom while still bounding loops.
+        "recursion_limit": 30,
     }
     result = agent.invoke({"messages": [("human", query)]}, config=config)
     return {

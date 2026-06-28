@@ -1,6 +1,13 @@
 
 import os
 
+# Identify our HTTP requests (e.g. YahooFinanceNewsTool's WebBaseLoader). Set
+# before importing langchain_community so its USER_AGENT check finds a value.
+# setdefault: a real value from .env (loaded by the entry point) wins.
+os.environ.setdefault("USER_AGENT", "finbot-agent/1.0")
+
+import threading
+
 import requests
 
 from langchain.agents import create_agent
@@ -61,23 +68,48 @@ class PolicyMiddleware(AgentMiddleware):
 #MAIN_MODEL = os.getenv("MAIN_MODEL", "llama-3.1-8b-instant")
 
 
+# Some upstream tools (e.g. YahooFinanceNewsTool's WebBaseLoader) make HTTP
+# requests with no timeout and can hang indefinitely, which freezes the whole
+# agent. Run them in a daemon thread with a hard wall-clock cap; on timeout we
+# return a message instead of blocking. The thread is a daemon so a stalled call
+# never blocks interpreter exit (the REPL stays responsive to 'exit').
+def _with_timeout(fn, timeout_s, on_timeout):
+    """Run fn() with a wall-clock cap; return on_timeout if it doesn't finish."""
+    box = {}
+
+    def _runner():
+        box["value"] = fn()
+
+    thread = threading.Thread(target=_runner, daemon=True)
+    thread.start()
+    thread.join(timeout_s)
+    if thread.is_alive():
+        return on_timeout
+    return box.get("value", on_timeout)
+
+
 @tool
 def get_stock_fundamentals(ticker: str) -> dict:
     """Get current stock price, P/E ratio, market cap, and revenue growth for a ticker."""
-    try:
-        import yfinance as yf
+    def _call():
+        try:
+            import yfinance as yf
 
-        info = yf.Ticker(ticker).info
-        return {
-            "price": info.get("currentPrice"),
-            "pe_ratio": info.get("trailingPE"),
-            "market_cap": info.get("marketCap"),
-            "revenue_growth": info.get("revenueGrowth"),
-            "52w_high": info.get("fiftyTwoWeekHigh"),
-            "52w_low": info.get("fiftyTwoWeekLow"),
-        }
-    except Exception as e:
-        return {"error": f"Could not fetch fundamentals for {ticker}: {e}"}
+            info = yf.Ticker(ticker).info
+            return {
+                "price": info.get("currentPrice"),
+                "pe_ratio": info.get("trailingPE"),
+                "market_cap": info.get("marketCap"),
+                "revenue_growth": info.get("revenueGrowth"),
+                "52w_high": info.get("fiftyTwoWeekHigh"),
+                "52w_low": info.get("fiftyTwoWeekLow"),
+            }
+        except Exception as e:
+            return {"error": f"Could not fetch fundamentals for {ticker}: {e}"}
+
+    return _with_timeout(
+        _call, 15, {"error": f"Fundamentals lookup timed out for {ticker}."}
+    )
 
 
 @tool
@@ -109,10 +141,15 @@ def search_news(query: str) -> str:
 @tool
 def yahoo_finance_news(ticker: str) -> str:
     """Get recent Yahoo Finance news headlines for a stock ticker."""
-    try:
-        return YahooFinanceNewsTool().run(ticker)
-    except Exception as e:
-        return f"Yahoo Finance news failed: {e}"
+    def _call():
+        try:
+            return YahooFinanceNewsTool().run(ticker)
+        except Exception as e:
+            return f"Yahoo Finance news failed: {e}"
+
+    return _with_timeout(
+        _call, 15, f"Yahoo Finance news timed out for {ticker}."
+    )
 
 
 SYSTEM_PROMPT = """\
@@ -128,6 +165,11 @@ You ONLY do equity/finance research (specific stocks, market news, finance conce
 If the request is anything else — meal/diet plans, coding, travel, general chit-chat,
 or any non-finance task, even if it mentions money or a "budget" — do NOT attempt it.
 Reply with exactly: "I can only help with stock, market, and finance questions."
+
+EXCEPTION — questions about you and what you do are always in scope. If the user
+asks who/what you are, what you can do, your scope, or how to use you (e.g.
+"Who are you?", "What can you help with?"), briefly introduce yourself as FinBot,
+an equity-research assistant, and describe your capabilities. Do NOT refuse these.
 
 ## Rules
 1. Gather data before analysis. Never rely on memory for numbers.
